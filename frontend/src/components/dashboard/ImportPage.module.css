@@ -1,0 +1,94 @@
+.page {
+  padding: 32px;
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sectionTitle {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.dropzone {
+  border: 1.5px dashed var(--border-md);
+  border-radius: var(--radius-lg);
+  padding: 48px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+  background: var(--bg-primary);
+}
+
+.dropzone:hover { border-color: var(--green); background: var(--bg-secondary); }
+.dragging { border-color: var(--green); background: var(--green-bg); }
+
+.dropIcon {
+  font-size: 24px;
+  color: var(--text-tertiary);
+}
+
+.dropText {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.dropSub {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.successBar {
+  padding: 10px 14px;
+  background: var(--green-bg);
+  color: var(--green-text);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+
+.errorBar {
+  padding: 10px 14px;
+  background: var(--red-bg);
+  color: var(--red-text);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+
+.formatBox {
+  background: var(--bg-secondary);
+  border-radius: var(--radius-lg);
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.formatTitle {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.formatCode {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.8;
+  white-space: pre-wrap;
+  word-break: break-all;
+}

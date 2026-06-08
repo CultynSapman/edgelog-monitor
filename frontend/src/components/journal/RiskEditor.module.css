@@ -1,0 +1,100 @@
+.wrap { display: flex; flex-direction: column; gap: 12px; }
+
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.field { display: flex; flex-direction: column; gap: 5px; }
+
+.label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.inputWrap {
+  display: flex;
+  align-items: center;
+  border: 0.5px solid var(--color-border-secondary);
+  border-radius: var(--border-radius-md, 8px);
+  overflow: hidden;
+  background: var(--color-background-secondary);
+}
+
+.prefix {
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--color-text-tertiary);
+  background: var(--color-background-tertiary);
+  border-right: 0.5px solid var(--color-border-tertiary);
+  height: 34px;
+  display: flex;
+  align-items: center;
+}
+
+.input {
+  flex: 1;
+  padding: 7px 10px;
+  border: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-family: var(--font-mono, monospace);
+  outline: none;
+  width: 100%;
+}
+
+.invalid { border-color: #D85A30 !important; }
+
+.hint {
+  font-size: 11px;
+  color: #D85A30;
+}
+
+.rrBox {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
+  padding: 7px 14px;
+  background: var(--color-background-secondary);
+  border-radius: var(--border-radius-md, 8px);
+  border: 0.5px solid var(--color-border-tertiary);
+  min-width: 70px;
+}
+
+.rrLabel {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.rrValue {
+  font-size: 16px;
+  font-weight: 500;
+  font-family: var(--font-mono, monospace);
+  color: var(--color-text-primary);
+}
+
+.saveBtn {
+  padding: 7px 16px;
+  background: #1D9E75;
+  color: #fff;
+  border: none;
+  border-radius: var(--border-radius-md, 8px);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+  align-self: flex-start;
+  transition: opacity 0.15s;
+}
+.saveBtn:disabled { opacity: 0.6; cursor: default; }

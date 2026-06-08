@@ -1,0 +1,169 @@
+/* Shared compact styles for the narrow (220px) intelligence/options tabs. */
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.sectionTitle {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 8px 12px 4px;
+}
+
+.empty {
+  padding: 12px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+.loading {
+  padding: 12px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+/* ── News ──────────────────────────────────────────────────────────────── */
+.newsItem {
+  display: block;
+  padding: 6px 12px;
+  border-bottom: 0.5px solid var(--border);
+  text-decoration: none;
+}
+.newsItem:hover { background: var(--bg-tertiary); }
+
+.newsTitle {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-primary);
+  display: flex;
+  gap: 5px;
+}
+
+.newsMeta {
+  font-size: 9px;
+  color: var(--text-tertiary);
+  margin-top: 3px;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sentDot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+
+/* ── Tables (insiders / institutional / options) ───────────────────────── */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+}
+
+.table th {
+  text-align: right;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  padding: 3px 6px;
+  position: sticky;
+  top: 0;
+  background: var(--bg-secondary);
+  border-bottom: 0.5px solid var(--border);
+}
+.table th:first-child { text-align: left; }
+
+.table td {
+  padding: 3px 6px;
+  text-align: right;
+  color: var(--text-primary);
+  border-bottom: 0.5px solid var(--border);
+  white-space: nowrap;
+}
+.table td:first-child {
+  text-align: left;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.badge {
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.badgeBuy  { color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
+.badgeSell { color: var(--red);   background: color-mix(in srgb, var(--red) 14%, transparent); }
+
+.green { color: var(--green); }
+.red   { color: var(--red); }
+
+/* ── Options toggle ────────────────────────────────────────────────────── */
+.toggleRow {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px 4px;
+  align-items: center;
+}
+.toggleBtn {
+  flex: 1;
+  padding: 3px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  border: 0.5px solid var(--border-md, var(--border));
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.toggleActive { color: var(--text-primary); background: var(--bg-tertiary); }
+
+.pcr {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  padding: 4px 12px;
+}
+.pcr b { color: var(--text-primary); font-family: var(--font-mono); }
+
+/* ── Transcript ────────────────────────────────────────────────────────── */
+.loadBtn {
+  margin: 10px 12px;
+  padding: 5px 10px;
+  font-size: 11px;
+  border: 0.5px solid var(--border-md, var(--border));
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.speaker {
+  border-bottom: 0.5px solid var(--border);
+}
+.speakerName {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 5px 12px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+}
+.speakerName:hover { background: var(--bg-tertiary); }
+.speakerBody {
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--text-primary);
+  padding: 0 12px 8px;
+  white-space: pre-wrap;
+}

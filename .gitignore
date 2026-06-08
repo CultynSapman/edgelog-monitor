@@ -1,0 +1,16 @@
+# dependencies / build artifacts
+**/node_modules
+**/venv
+**/__pycache__
+**/*.pyc
+**/dist
+**/.pytest_cache
+**/.mypy_cache
+
+# local SQLite data (the running server keeps this in a Docker volume, not the repo)
+*.db
+*.db-wal
+*.db-shm
+
+# secrets — the real .env with API keys is NEVER committed; copy it to the server directly.
+.env

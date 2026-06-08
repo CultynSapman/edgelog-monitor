@@ -1,0 +1,39 @@
+# Always-on EdgeLog alerts monitor — ONE self-contained service.
+#   docker compose up -d --build
+# Values come from the .env file in this folder. Browse the UI at http://<server>:8080
+services:
+  monitor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: edgelog-monitor
+    container_name: edgelog_monitor
+    restart: unless-stopped
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-change_me_in_production}
+      ALERTS_API_TOKEN: ${ALERTS_API_TOKEN:-}
+      # Market-data providers (the evaluator needs quotes + indicator/gap/VWAP candles)
+      MASSIVE_API_KEY: ${MASSIVE_API_KEY:-}
+      TRADIER_API_KEY: ${TRADIER_API_KEY:-}
+      FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
+      ALPHAVANTAGE_API_KEY: ${ALPHAVANTAGE_API_KEY:-}
+      FMP_API_KEY: ${FMP_API_KEY:-}
+      FRED_API_KEY: ${FRED_API_KEY:-}
+      TWELVE_DATA_API_KEY: ${TWELVE_DATA_API_KEY:-}
+      ALPACA_API_KEY: ${ALPACA_API_KEY:-}
+      ALPACA_API_SECRET: ${ALPACA_API_SECRET:-}
+      BENZINGA_API_KEY: ${BENZINGA_API_KEY:-}
+      # Push channels (the server sends the phone notifications)
+      NTFY_SERVER: ${NTFY_SERVER:-https://ntfy.sh}
+      NTFY_TOPIC: ${NTFY_TOPIC:-}
+      NTFY_TOKEN: ${NTFY_TOKEN:-}
+      PUSHOVER_TOKEN: ${PUSHOVER_TOKEN:-}
+      PUSHOVER_USER_KEY: ${PUSHOVER_USER_KEY:-}
+      PUSHOVER_ENCRYPTION_KEY: ${PUSHOVER_ENCRYPTION_KEY:-}
+    volumes:
+      - monitor_data:/data        # the single SQLite file lives here
+    ports:
+      - "8080:8000"
+
+volumes:
+  monitor_data:

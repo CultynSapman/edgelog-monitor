@@ -1,0 +1,241 @@
+/* Popover panel — positioned by parent wrapper */
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 50;
+  width: 270px;
+  background: var(--bg-secondary);
+  border: 0.5px solid var(--border-md);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  overflow: hidden;
+}
+
+/* Section */
+.section {
+  padding: 6px 0;
+  border-bottom: 0.5px solid var(--border);
+}
+
+.section:last-child {
+  border-bottom: none;
+}
+
+.sectionHead {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  padding: 4px 14px 3px;
+}
+
+/* Indicator row */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  cursor: default;
+  transition: background 0.1s;
+}
+
+.row:hover {
+  background: var(--bg-tertiary);
+}
+
+.rowActive .typeName {
+  color: var(--text-primary);
+}
+
+/* Toggle pill */
+.toggle {
+  width: 28px;
+  height: 15px;
+  border-radius: 8px;
+  border: 0.5px solid var(--border-md);
+  background: var(--bg-tertiary);
+  cursor: pointer;
+  flex-shrink: 0;
+  position: relative;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.toggle::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+  transition: left 0.15s, background 0.15s;
+}
+
+.toggleOn {
+  background: var(--green);
+  border-color: var(--green);
+}
+
+.toggleOn::after {
+  left: 15px;
+  background: #fff;
+}
+
+/* Color dot */
+.colorDot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  cursor: pointer;
+  position: relative;
+  border: 1.5px solid rgba(255,255,255,0.15);
+}
+
+.colorHidden {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* Label area (name + inputs) */
+.label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.typeName {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  user-select: none;
+  transition: color 0.1s;
+}
+
+.rowActive .typeName {
+  color: var(--text-primary);
+}
+
+/* Period / param inputs */
+.numInput {
+  width: 38px;
+  padding: 2px 4px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  border: 0.5px solid var(--border);
+  border-radius: 3px;
+  text-align: center;
+  outline: none;
+  /* hide spin buttons */
+  -moz-appearance: textfield;
+}
+
+.numInput::-webkit-inner-spin-button,
+.numInput::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+}
+
+.numInput:focus {
+  border-color: var(--border-md);
+  background: var(--bg-tertiary);
+}
+
+.sep {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  user-select: none;
+}
+
+.paramGroup {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* Delete button */
+.delBtn {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.delBtn:hover {
+  color: var(--red);
+  background: var(--bg-tertiary);
+}
+
+/* Add MA row */
+.addRow {
+  display: flex;
+  gap: 6px;
+  padding: 5px 14px 3px;
+}
+
+.addBtn {
+  padding: 3px 10px;
+  border-radius: 4px;
+  border: 0.5px solid var(--border);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.addBtn:hover {
+  color: var(--text-secondary);
+  border-color: var(--border-md);
+  background: var(--bg-tertiary);
+}
+
+/* RSI overbought / oversold zone settings */
+.rsiZoneRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px 6px 56px;
+}
+
+.zoneGroup {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.zoneLabel {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--text-tertiary);
+  min-width: 16px;
+  user-select: none;
+}
+
+.zoneSep {
+  color: var(--border-md);
+  font-size: 14px;
+  line-height: 1;
+  user-select: none;
+}

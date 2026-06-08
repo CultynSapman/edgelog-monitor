@@ -1,0 +1,111 @@
+.panel {
+  background: var(--color-background-primary);
+  border: 0.5px solid var(--color-border-tertiary);
+  border-radius: var(--border-radius-lg, 12px);
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 0.5px solid var(--color-border-tertiary);
+  background: var(--color-background-secondary);
+}
+
+.dateLabel { font-size: 14px; font-weight: 500; }
+
+.headerRight { display: flex; align-items: center; gap: 10px; }
+
+.pnlBadge {
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 3px 10px;
+  border-radius: 20px;
+}
+.green { background: #E1F5EE; color: #0F6E56; }
+.red   { background: #FAECE7; color: #993C1D; }
+
+.closeBtn {
+  background: none;
+  border: none;
+  font-size: 14px;
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.closeBtn:hover { background: var(--color-background-tertiary); }
+
+.body {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.fieldGroup { display: flex; flex-direction: column; gap: 6px; }
+
+.label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.chipRow { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.chip {
+  padding: 4px 12px;
+  border-radius: 20px;
+  border: 0.5px solid var(--color-border-secondary);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.12s;
+  font-family: inherit;
+  text-transform: capitalize;
+}
+.chip:hover { background: var(--color-background-secondary); }
+.chipActive { font-weight: 500; }
+
+.textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 0.5px solid var(--color-border-secondary);
+  border-radius: var(--border-radius-md, 8px);
+  background: var(--color-background-secondary);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-family: inherit;
+  resize: vertical;
+  line-height: 1.6;
+  outline: none;
+}
+.textarea:focus { border-color: #1D9E75; }
+
+.footer { display: flex; justify-content: flex-end; padding-top: 4px; }
+
+.saveBtn {
+  padding: 8px 20px;
+  background: #1D9E75;
+  color: #fff;
+  border: none;
+  border-radius: var(--border-radius-md, 8px);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+  transition: opacity 0.15s;
+}
+.saveBtn:disabled { opacity: 0.7; cursor: default; }

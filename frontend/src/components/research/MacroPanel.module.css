@@ -1,0 +1,96 @@
+.wrap {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.sectionTitle {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin-bottom: 10px;
+}
+
+/* ── Economic indicator cards ──────────────────────────────────────────── */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.card {
+  border: 0.5px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cardLabel {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.cardValue {
+  font-size: 22px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}
+
+.cardMeta {
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+
+.spark { height: 44px; margin-top: 2px; }
+
+/* ── Movers (3 columns) ────────────────────────────────────────────────── */
+.movers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.moverCol {
+  border: 0.5px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  overflow: hidden;
+}
+
+.moverHead {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-bottom: 0.5px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.table td {
+  padding: 4px 12px;
+  border-bottom: 0.5px solid var(--border);
+  color: var(--text-primary);
+}
+.table td:last-child { text-align: right; }
+.sym { font-family: var(--font-mono); font-weight: 600; }
+.green { color: var(--green); }
+.red   { color: var(--red); }
+
+.empty {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  padding: 12px;
+}

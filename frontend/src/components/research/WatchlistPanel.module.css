@@ -1,0 +1,193 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ── Generate-alerts button ──────────────────────────────────────────────── */
+.genAlertRow {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-top: 0.5px solid var(--border);
+}
+.genAlertBtn {
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 0.5px solid var(--border-md, var(--border));
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.genAlertBtn:hover:not(:disabled) { color: var(--text-primary); background: var(--bg-tertiary); }
+.genAlertBtn:disabled { opacity: 0.6; cursor: default; }
+.genAlertMsg {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Sub-tabs (Daily / Fixed) ─────────────────────────────────────────────── */
+.subTabs {
+  display: flex;
+  border-bottom: 0.5px solid var(--border);
+  flex-shrink: 0;
+}
+
+.subTab {
+  flex: 1;
+  padding: 7px 0;
+  background: none;
+  border: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -0.5px;
+}
+
+.subTab:hover {
+  color: var(--text-secondary);
+}
+
+.subTabActive {
+  color: var(--text-primary);
+  border-bottom-color: var(--green);
+}
+
+.subHeader {
+  padding: 8px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  border-bottom: 0.5px solid var(--border);
+  flex-shrink: 0;
+}
+
+.empty {
+  padding: 16px 14px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+.list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 0;
+}
+
+.item {
+  padding: 8px 12px;
+  border-bottom: 0.5px solid var(--border);
+}
+
+.item.selected {
+  background: var(--bg-tertiary);
+}
+
+.itemTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.symbolBtn {
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+.symbolBtn:hover {
+  color: var(--green);
+}
+
+.deleteBtn {
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 0 4px;
+  line-height: 1;
+}
+
+.deleteBtn:hover {
+  color: var(--red);
+}
+
+.notes {
+  width: 100%;
+  background: var(--bg-primary);
+  border: 0.5px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-family: inherit;
+  padding: 5px 8px;
+  resize: vertical;
+  line-height: 1.4;
+  box-sizing: border-box;
+}
+
+.notes:focus {
+  outline: none;
+  border-color: var(--border-md);
+  color: var(--text-primary);
+}
+
+.addForm {
+  display: flex;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 0.5px solid var(--border);
+  flex-shrink: 0;
+}
+
+.addInput {
+  flex: 1;
+  background: var(--bg-primary);
+  border: 0.5px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-family: var(--font-mono);
+  padding: 6px 8px;
+  letter-spacing: 0.04em;
+}
+
+.addInput:focus {
+  outline: none;
+  border-color: var(--border-md);
+}
+
+.addBtn {
+  padding: 6px 12px;
+  border-radius: 4px;
+  border: 0.5px solid var(--border-md);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.addBtn:hover {
+  background: var(--bg-hover);
+}

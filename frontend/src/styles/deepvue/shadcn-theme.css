@@ -1,0 +1,19 @@
+/* shadcn/ui Theme — extracted from https://deepvue.com/screener */
+/* Paste into your globals.css */
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 0 0% 0%;
+    --primary: 218 23% 23%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 233 33% 95%;
+    --secondary-foreground: 0 0% 0%;
+    --accent: 224 90% 72%;
+    --accent-foreground: 0 0% 0%;
+    --muted: 224 6% 46%;
+    --muted-foreground: 0 0% 0%;
+    --border: 0 0% 86%;
+    --radius: 7px;
+  }
+}

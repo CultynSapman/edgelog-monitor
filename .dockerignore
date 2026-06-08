@@ -1,0 +1,13 @@
+**/node_modules
+**/venv
+**/__pycache__
+**/*.pyc
+**/.git
+**/dist
+**/.pytest_cache
+**/.mypy_cache
+backend/tokens
+backend/uploads
+*.db
+*.db-wal
+*.db-shm

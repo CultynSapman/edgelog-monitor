@@ -1,0 +1,280 @@
+.pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  border-left: 0.5px solid var(--border);
+  overflow: hidden;
+}
+
+/* Matches the left chart's .toolbar */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 0.5px solid var(--border);
+  background: var(--bg-secondary);
+  flex-shrink: 0;
+}
+
+.symbolTag {
+  font-size: 15px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  letter-spacing: 0.06em;
+  color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.freqRow {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.freqBtn {
+  padding: 3px 10px;
+  border-radius: 3px;
+  border: 0.5px solid transparent;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.freqBtn:hover { color: var(--text-secondary); }
+
+.freqBtnActive {
+  background: var(--bg-tertiary);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+.loadingDot {
+  font-size: 16px;
+  color: var(--text-secondary);
+  opacity: 0.5;
+  margin-left: 4px;
+  animation: blink 1s step-start infinite;
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
+}
+
+/* Date navigation */
+.dateNav {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.dateNavBtn {
+  padding: 2px 7px;
+  border-radius: 3px;
+  border: 0.5px solid var(--border);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dateNavBtn:hover { color: var(--text-secondary); }
+.dateNavBtn:disabled { opacity: 0.25; cursor: default; }
+
+.dateInput {
+  padding: 3px 6px;
+  background: var(--bg-primary);
+  border: 0.5px solid var(--border);
+  border-radius: 3px;
+  color: var(--text-primary);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  width: 110px;
+}
+
+.dateInput:focus {
+  outline: none;
+  border-color: var(--border-md);
+}
+
+.todayBtn {
+  padding: 2px 7px;
+  border-radius: 10px;
+  border: 0.5px solid var(--border);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  cursor: pointer;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.todayBtn:hover {
+  color: var(--text-secondary);
+  border-color: var(--border-md);
+}
+
+/* Indicator chips + Studies + toggles row */
+.indRow {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.chip {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 10px;
+  border: 0.5px solid;
+  opacity: 0.8;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.chipBtn {
+  pointer-events: auto;
+  cursor: pointer;
+  background: transparent;
+}
+
+.chipBtn:hover { opacity: 1; }
+
+.studiesWrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.studiesBtn {
+  padding: 4px 11px;
+  border-radius: 4px;
+  border: 0.5px solid var(--border);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.studiesBtn:hover {
+  color: var(--text-secondary);
+  border-color: var(--border-md);
+}
+
+.studiesBtnActive {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border-color: var(--border-md);
+}
+
+.closeBtn {
+  margin-left: 4px;
+  padding: 2px 6px;
+  border: 0.5px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.closeBtn:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.chartContainer {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Context menu */
+.ctxMenu {
+  position: fixed;
+  z-index: 100;
+  background: var(--bg-secondary);
+  border: 0.5px solid var(--border-md);
+  border-radius: 6px;
+  padding: 10px;
+  min-width: 180px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+}
+
+.ctxSection { margin-bottom: 8px; }
+
+.ctxLabel {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin-bottom: 5px;
+}
+
+.colorRow { display: flex; gap: 4px; flex-wrap: wrap; }
+
+.colorSwatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.colorActive { border-color: var(--text-primary); }
+
+.thickRow { display: flex; gap: 4px; }
+
+.thickBtn {
+  width: 36px;
+  height: 24px;
+  border-radius: 3px;
+  border: 0.5px solid var(--border);
+  background: var(--bg-tertiary);
+  cursor: pointer;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  color: var(--text-primary);
+}
+
+.thickActive { border-color: var(--text-secondary); }
+
+.ctxCheckRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.ctxDivider { border-top: 0.5px solid var(--border); margin: 6px 0; }
+
+.ctxDelete {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: var(--red);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ctxDelete:hover { background: var(--bg-tertiary); }
