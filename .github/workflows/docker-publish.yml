@@ -1,0 +1,40 @@
+name: Build & publish monitor image
+
+# Builds the Docker image on GitHub's servers and pushes it to GitHub Container
+# Registry (GHCR) on every push to main. Uses the automatic GITHUB_TOKEN — no
+# secrets to configure. The published image lands at:
+#   ghcr.io/cultynsapman/edgelog-monitor:latest
+# After the first run, make that package "Public" so Unraid can pull it with no login.
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:   # lets you trigger a rebuild manually from the Actions tab
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ghcr.io/cultynsapman/edgelog-monitor:latest
