@@ -23,10 +23,29 @@ from app.models.price_alert import PriceAlert
 from app.services import gaps, indicators, monitor, notifier, provider_router
 
 
+def _or_branches(stages: list) -> list[list[int]]:
+    """OR alert branches as stage-index lists: stages sharing a 'group' value are
+    ANDed within one branch; ungrouped stages are solo branches."""
+    branches: dict = {}
+    for i, s in enumerate(stages or []):
+        key = s.get("group") if isinstance(s, dict) and s.get("group") is not None else f"_solo{i}"
+        branches.setdefault(key, []).append(i)
+    return list(branches.values())
+
+
 def _label(a: PriceAlert) -> str:
+    if a.combine == "or":
+        stages = a.stages or []
+        return " | ".join(
+            " & ".join((stages[i].get("label") or "") for i in branch)
+            for branch in _or_branches(stages)
+        )
     if a.combine:
         sep = " → " if a.combine == "sequence" else "  &  "
         return sep.join((s.get("label") or "") for s in (a.stages or []))
+    if a.target_type == "gapmove":
+        pct = a.band_pct or 0   # band_pct stores min gap % for gapmove singles
+        return f"gap {a.gap_kind or ''}".strip() + (f" ≥{pct:g}%" if pct else "")
     if a.target_type == "gap":
         return f"{a.gap_kind or ''} gap".strip()
     if a.target_type == "indicator":
@@ -38,6 +57,10 @@ def _label(a: PriceAlert) -> str:
 
 
 def _single_cond(a: PriceAlert) -> dict:
+    if a.target_type == "gapmove":
+        # Column overload for gapmove singles: gap_kind=direction, band_pct=min gap %.
+        return {"target_type": "gapmove", "direction": a.gap_kind,
+                "gap_pct": a.band_pct, "operator": "", "threshold": None}
     return {
         "target_type": a.target_type, "operator": a.operator, "threshold": a.threshold,
         "indicator": a.indicator, "period": a.indicator_period,
@@ -46,8 +69,23 @@ def _single_cond(a: PriceAlert) -> dict:
     }
 
 
-async def _eval_condition(symbol: str, price: float, cond: dict, db) -> tuple[bool, float | None]:
+async def _eval_condition(symbol: str, price: float, cond: dict, db,
+                          quote: dict | None = None) -> tuple[bool, float | None]:
     """Evaluate one condition against the live price. Stamps cond level(s) for the UI."""
+    if cond.get("target_type") == "gapmove":
+        # Today's OPEN gapped vs the prior close — a fact about the day once set.
+        o = (quote or {}).get("open")
+        pc = (quote or {}).get("prev_close")
+        if not o or not pc or pc <= 0:
+            return False, None
+        gap = (o - pc) / pc * 100
+        cond["last_level"] = pc
+        need = float(cond.get("gap_pct") or 0)
+        if cond.get("direction") == "down":
+            hit = gap <= -need if need else gap < 0
+        else:
+            hit = gap >= need if need else gap > 0
+        return hit, pc
     if cond.get("target_type") == "gap":
         # "Enters the zone": fire when price is inside the nearest open matching gap band.
         zone = await gaps.nearest_gap(symbol, cond.get("gap_kind"), price, db)
@@ -144,14 +182,15 @@ class AlertEvaluator:
             if not alerts:
                 return
 
-            # one quote per distinct symbol
-            prices: dict[str, float | None] = {}
+            # one quote per distinct symbol — keep the full dict (gapmove
+            # conditions read today's open + prev_close, not just the price)
+            quotes: dict[str, dict] = {}
             for sym in {a.symbol.upper() for a in alerts}:
                 try:
                     res = await provider_router.get("quote", db=db, symbol=sym)
-                    prices[sym] = (res.get("data") or {}).get("price")
+                    quotes[sym] = res.get("data") or {}
                 except Exception:  # noqa: BLE001
-                    prices[sym] = None
+                    quotes[sym] = {}
 
             now = datetime.now(timezone.utc)
             dirty = False  # any DB change to persist (a trigger, advance, or updated level)
@@ -161,29 +200,34 @@ class AlertEvaluator:
                     a.active = False
                     dirty = True
                     continue
-                price = prices.get(a.symbol.upper())
+                quote = quotes.get(a.symbol.upper()) or {}
+                price = quote.get("price")
                 if price is None:
                     continue
 
                 if not a.combine:
-                    if await self._eval_single(a, price, db, now):
+                    if await self._eval_single(a, price, db, now, quote):
                         dirty = True
                     elif a.target_type in ("indicator", "gap"):
                         dirty = True   # last_level / gap band may have updated
                 elif a.combine == "and":
-                    if await self._eval_and(a, price, db, now):
+                    if await self._eval_and(a, price, db, now, quote):
+                        dirty = True
+                elif a.combine == "or":
+                    if await self._eval_or(a, price, db, now, quote):
                         dirty = True
                 else:  # sequence
-                    if await self._eval_sequence(a, price, db, now):
+                    if await self._eval_sequence(a, price, db, now, quote):
                         dirty = True
 
             if dirty:
                 await db.commit()
 
     # ── per-alert handlers (return True if the row changed) ───────────────────
-    async def _eval_single(self, a: PriceAlert, price: float, db, now: datetime) -> bool:
+    async def _eval_single(self, a: PriceAlert, price: float, db, now: datetime,
+                           quote: dict | None = None) -> bool:
         cond = _single_cond(a)
-        hit, level = await _eval_condition(a.symbol, price, cond, db)
+        hit, level = await _eval_condition(a.symbol, price, cond, db, quote)
         if a.target_type == "indicator" and level is not None and a.last_level != level:
             a.last_level = level
         if a.target_type == "gap":
@@ -201,6 +245,9 @@ class AlertEvaluator:
                     if a.gap_top is not None and a.gap_bottom is not None else "")
             title = f"🔔 {a.symbol} entered {lbl}"
             msg = f"{a.symbol} is {price} (entered {lbl}{zone})"
+        elif a.target_type == "gapmove":
+            title = f"🔔 {a.symbol} {lbl}"
+            msg = f"{a.symbol} opened {(quote or {}).get('open')} vs prior close {(quote or {}).get('prev_close')} ({lbl})"
         else:
             verb = {"above": "≥", "below": "≤", "touch": "touched"}.get(a.operator, a.operator)
             extra = f" = {round(level, 4)}" if a.target_type == "indicator" and level is not None else ""
@@ -211,11 +258,12 @@ class AlertEvaluator:
         await notifier.send_push(title, msg, db)
         return True
 
-    async def _eval_and(self, a: PriceAlert, price: float, db, now: datetime) -> bool:
+    async def _eval_and(self, a: PriceAlert, price: float, db, now: datetime,
+                        quote: dict | None = None) -> bool:
         stages = a.stages or []
         if not stages:
             return False
-        results = [await _eval_condition(a.symbol, price, c, db) for c in stages]
+        results = [await _eval_condition(a.symbol, price, c, db, quote) for c in stages]
         flag_modified(a, "stages")  # last_level may have changed
         if not all(hit for hit, _ in results):
             return True
@@ -228,14 +276,41 @@ class AlertEvaluator:
         await notifier.send_push(f"🔔 {a.symbol} setup hit", msg, db)
         return True
 
-    async def _eval_sequence(self, a: PriceAlert, price: float, db, now: datetime) -> bool:
+    async def _eval_or(self, a: PriceAlert, price: float, db, now: datetime,
+                       quote: dict | None = None) -> bool:
+        """Fire when ANY branch is satisfied. Branches = stages grouped by their
+        'group' tag (same group = simultaneous AND); ungrouped stages stand alone."""
+        stages = a.stages or []
+        if not stages:
+            return False
+        results = [await _eval_condition(a.symbol, price, c, db, quote) for c in stages]
+        flag_modified(a, "stages")  # last_level may have changed
+        winner: list[int] | None = None
+        for branch in _or_branches(stages):
+            if all(results[i][0] for i in branch):
+                winner = branch
+                break
+        if winner is None:
+            return True
+        a.active = False
+        a.triggered_at = now
+        a.trigger_price = price
+        won = " & ".join((stages[i].get("label") or "") for i in winner)
+        msg = f"{a.symbol} at {price} — {won} (of: {_label(a)})"
+        if a.reason:
+            msg += f" — {a.reason}"
+        await notifier.send_push(f"🔔 {a.symbol} setup hit", msg, db)
+        return True
+
+    async def _eval_sequence(self, a: PriceAlert, price: float, db, now: datetime,
+                             quote: dict | None = None) -> bool:
         stages = a.stages or []
         idx = a.current_stage
         if idx >= len(stages):
             a.active = False
             return True
         cond = stages[idx]
-        hit, _ = await _eval_condition(a.symbol, price, cond, db)
+        hit, _ = await _eval_condition(a.symbol, price, cond, db, quote)
         flag_modified(a, "stages")
 
         # Cross-reset: a just-armed stage that's already true must go false then true again.
@@ -259,7 +334,7 @@ class AlertEvaluator:
         # advance to the next stage
         a.current_stage = idx + 1
         nxt = stages[idx + 1]
-        nhit, _ = await _eval_condition(a.symbol, price, nxt, db)
+        nhit, _ = await _eval_condition(a.symbol, price, nxt, db, quote)
         a.awaiting_cross = bool(nhit)
         flag_modified(a, "stages")
         if a.notify_steps:

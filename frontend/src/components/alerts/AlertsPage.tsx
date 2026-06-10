@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
-import { getAlerts, updateAlert, deleteAlert, createAlert, type PriceAlert, type AlertCreatePayload } from '../../services/api'
+import { getAlerts, updateAlert, deleteAlert, createAlert, type PriceAlert, type AlertCreatePayload, type AlertCondition } from '../../services/api'
 import styles from './AlertsPage.module.css'
 
 type UpdMut = UseMutationResult<unknown, unknown, { id: string; data: Record<string, unknown> }, unknown>
@@ -16,8 +16,40 @@ function nextOp(a: PriceAlert): string {
   return a.operator === 'above' ? 'below' : 'above'
 }
 
+// OR alerts: stages sharing a 'group' value form one ANDed branch; branches are ORed.
+function orBranches(stages: PriceAlert['stages']): number[][] {
+  const branches = new Map<string, number[]>()
+  ;(stages ?? []).forEach((s, i) => {
+    const key = s.group != null ? `g${s.group}` : `_solo${i}`
+    branches.set(key, [...(branches.get(key) ?? []), i])
+  })
+  return [...branches.values()]
+}
+
 function StageChips({ a }: { a: PriceAlert }) {
   const stages = a.stages ?? []
+
+  // OR: branches joined with "or"; conditions within a branch joined with "&".
+  if (a.combine === 'or') {
+    return (
+      <span className={styles.chips}>
+        {orBranches(stages).map((branch, bi) => (
+          <span key={bi}>
+            {bi > 0 && <span className={styles.sep}> or </span>}
+            {branch.map((si, j) => (
+              <span key={si}>
+                {j > 0 && <span className={styles.sep}> &amp; </span>}
+                <span className={styles.chip}>
+                  {stages[si].label}
+                  {stages[si].last_level != null && <span className={styles.lvl}> ({stages[si].last_level!.toFixed(2)})</span>}
+                </span>
+              </span>
+            ))}
+          </span>
+        ))}
+      </span>
+    )
+  }
 
   // AND: all conditions live at once — show them joined, no progress.
   if (a.combine === 'and') {
@@ -72,10 +104,13 @@ function AlertRow({ a, upd, del }: { a: PriceAlert; upd: UpdMut; del: DelMut }) 
       <td>
         {isCompound ? (
           <span className={styles.combineBadge}>
-            {a.combine === 'sequence' ? `Step ${a.current_stage + 1}/${(a.stages ?? []).length}` : 'AND'}
+            {a.combine === 'sequence' ? `Step ${a.current_stage + 1}/${(a.stages ?? []).length}`
+              : a.combine === 'or' ? 'OR' : 'AND'}
           </span>
         ) : a.target_type === 'gap' ? (
           <span className={styles.combineBadge}>◧ enters</span>
+        ) : a.target_type === 'gapmove' ? (
+          <span className={styles.combineBadge}>{a.gap_kind === 'up' ? '⭜ opens' : '⭝ opens'}</span>
         ) : (
           <button className={styles.opBtn} title="Cycle direction" onClick={() => upd.mutate({ id: a.id, data: { operator: nextOp(a) } })}>
             {opLabel(a.operator)}
@@ -95,6 +130,11 @@ function AlertRow({ a, upd, del }: { a: PriceAlert; upd: UpdMut; del: DelMut }) 
             {a.label}
             {a.gap_bottom != null && a.gap_top != null &&
               <span className={styles.lvl}> · {a.gap_bottom.toFixed(2)}–{a.gap_top.toFixed(2)}</span>}
+          </span>
+        ) : a.target_type === 'gapmove' ? (
+          <span className={styles.indSpec}>
+            {a.label}
+            {a.last_level != null && <span className={styles.lvl}> · prev close {a.last_level.toFixed(2)}</span>}
           </span>
         ) : (
           <input
@@ -150,7 +190,7 @@ export default function AlertsPage() {
   const del = useMutation({ mutationFn: (id: string) => deleteAlert(id), onSuccess: invalidate }) as DelMut
   const create = useMutation({ mutationFn: (d: AlertCreatePayload) => createAlert(d), onSuccess: invalidate })
 
-  const [mode, setMode] = useState<'price' | 'indicator' | 'gap'>('price')
+  const [mode, setMode] = useState<'price' | 'indicator' | 'gap' | 'gapmove'>('price')
   const [sym, setSym] = useState('')
   const [op, setOp] = useState<'above' | 'below'>('above')
   const [thr, setThr] = useState('')
@@ -159,25 +199,60 @@ export default function AlertsPage() {
   const [timeframe, setTimeframe] = useState<'daily' | 'intraday'>('daily')
   const [indOp, setIndOp] = useState<'touch' | 'above' | 'below'>('touch')
   const [gapKind, setGapKind] = useState<'support' | 'resistance'>('support')
+  const [gapDir, setGapDir] = useState<'up' | 'down'>('down')
+  const [gapPct, setGapPct] = useState('')
+
+  // Staged conditions for a multi-step alert (each carries a display label).
+  const [steps, setSteps] = useState<(AlertCondition & { label: string })[]>([])
+  const [combine, setCombine] = useState<'sequence' | 'and' | 'or'>('sequence')
+
+  // Build a condition (+ label) from the current form, or null if invalid.
+  function buildCondition(): (AlertCondition & { label: string }) | null {
+    if (mode === 'price') {
+      const t = parseFloat(thr)
+      if (isNaN(t) || t <= 0) return null
+      return { target: 'price', operator: op, threshold: t, label: `${op} $${t}` }
+    }
+    if (mode === 'gap') {
+      return { target: 'gap', gap_kind: gapKind, label: `${gapKind} gap` }
+    }
+    if (mode === 'gapmove') {
+      const pct = parseFloat(gapPct)
+      const hasPct = !isNaN(pct) && pct > 0
+      return {
+        target: 'gapmove', direction: gapDir, ...(hasPct ? { gap_pct: pct } : {}),
+        label: `gap ${gapDir}${hasPct ? ` ≥${pct}%` : ''}`,
+      }
+    }
+    if (indicator === 'vwap') {
+      return { target: 'indicator', indicator: 'vwap', operator: indOp, label: `${indOp} VWAP` }
+    }
+    const p = parseInt(period, 10)
+    if (isNaN(p) || p <= 0) return null
+    return { target: 'indicator', indicator, period: p, timeframe, operator: indOp, label: `${indOp} ${p} ${indicator.toUpperCase()}` }
+  }
 
   function addManual() {
     if (!sym.trim()) return
-    if (mode === 'price') {
-      const t = parseFloat(thr)
-      if (isNaN(t) || t <= 0) return
-      create.mutate({ symbol: sym.trim().toUpperCase(), target: 'price', operator: op, threshold: t })
-    } else if (mode === 'gap') {
-      create.mutate({ symbol: sym.trim().toUpperCase(), target: 'gap', gap_kind: gapKind })
-    } else {
-      const payload: AlertCreatePayload = { symbol: sym.trim().toUpperCase(), target: 'indicator', indicator, operator: indOp, timeframe }
-      if (indicator !== 'vwap') {
-        const p = parseInt(period, 10)
-        if (isNaN(p) || p <= 0) return
-        payload.period = p
-      }
-      create.mutate(payload)
-    }
+    const c = buildCondition()
+    if (!c) return
+    const { label: _l, ...cond } = c
+    create.mutate({ symbol: sym.trim().toUpperCase(), ...cond })
     setSym(''); setThr('')
+  }
+
+  function addStep() {
+    const c = buildCondition()
+    if (!c) return
+    setSteps(s => [...s, c])
+    setThr('')   // keep symbol + the rest so the next step is quick to set
+  }
+
+  function createCompound() {
+    if (!sym.trim() || steps.length < 2) return
+    const stages: AlertCondition[] = steps.map(({ label: _l, ...c }) => c)
+    create.mutate({ symbol: sym.trim().toUpperCase(), type: combine, stages })
+    setSym(''); setThr(''); setSteps([])
   }
 
   const active = alerts.filter(a => a.active)
@@ -192,6 +267,7 @@ export default function AlertsPage() {
           <button className={mode === 'price' ? styles.modeActive : styles.modeBtn} onClick={() => setMode('price')}>Price</button>
           <button className={mode === 'indicator' ? styles.modeActive : styles.modeBtn} onClick={() => setMode('indicator')}>Indicator</button>
           <button className={mode === 'gap' ? styles.modeActive : styles.modeBtn} onClick={() => setMode('gap')}>Gap</button>
+          <button className={mode === 'gapmove' ? styles.modeActive : styles.modeBtn} onClick={() => setMode('gapmove')} title="Today's open gapping vs the prior close">Gap move</button>
         </div>
         <input className={styles.symInput} placeholder="Symbol" value={sym} onChange={e => setSym(e.target.value.toUpperCase())} />
 
@@ -208,6 +284,23 @@ export default function AlertsPage() {
             <option value="support">support gap</option>
             <option value="resistance">resistance gap</option>
           </select>
+        ) : mode === 'gapmove' ? (
+          <>
+            <select className={styles.sel} value={gapDir} onChange={e => setGapDir(e.target.value as 'up' | 'down')}>
+              <option value="down">gaps down</option>
+              <option value="up">gaps up</option>
+            </select>
+            <input
+              className={styles.numInput}
+              type="number"
+              step="0.1"
+              placeholder="min % (any)"
+              title="Minimum open gap % — empty = any gap"
+              value={gapPct}
+              onChange={e => setGapPct(e.target.value)}
+              style={{ width: 100 }}
+            />
+          </>
         ) : (
           <>
             <select className={styles.sel} value={indicator} onChange={e => setIndicator(e.target.value as 'ema' | 'sma' | 'vwap')}>
@@ -232,8 +325,36 @@ export default function AlertsPage() {
           </>
         )}
         <button className={styles.addBtn} onClick={addManual}>Add alert</button>
+        <button className={styles.stepBtn} onClick={addStep} title="Stage this condition as a step in a multi-step alert">+ Step</button>
         <span className={styles.hint}>Or 🔔 Generate from notes on any watchlist.</span>
       </div>
+
+      {steps.length > 0 && (
+        <div className={styles.builder}>
+          <div className={styles.combineToggle}>
+            <button className={combine === 'sequence' ? styles.combineActive : styles.combineBtn} onClick={() => setCombine('sequence')}>Sequence (in order)</button>
+            <button className={combine === 'and' ? styles.combineActive : styles.combineBtn} onClick={() => setCombine('and')}>AND (all at once)</button>
+            <button className={combine === 'or' ? styles.combineActive : styles.combineBtn} onClick={() => setCombine('or')} title="Fires when ANY step hits (each step is its own branch)">OR (any)</button>
+          </div>
+          <div className={styles.stepList}>
+            {steps.map((s, i) => (
+              <span key={i} className={styles.stepChip}>
+                {combine === 'sequence' && <span className={styles.stepIdx}>{i + 1}</span>}
+                <span>{s.label}</span>
+                <button className={styles.stepX} onClick={() => setSteps(arr => arr.filter((_, j) => j !== i))} title="Remove step">✕</button>
+                {combine === 'sequence' && i < steps.length - 1 && <span className={styles.stepSep}>→</span>}
+              </span>
+            ))}
+          </div>
+          <div className={styles.builderActions}>
+            <button className={styles.addBtn} disabled={!sym.trim() || steps.length < 2} onClick={createCompound}>
+              Create {combine === 'sequence' ? 'sequence' : 'AND'} ({steps.length} steps)
+            </button>
+            <button className={styles.stepBtn} onClick={() => setSteps([])}>Clear</button>
+            {steps.length < 2 && <span className={styles.hint}>Add at least 2 steps. Configure a condition above and press “+ Step”.</span>}
+          </div>
+        </div>
+      )}
 
       {alerts.length === 0 && <div className={styles.empty}>No alerts yet.</div>}
       <AlertTable title="Active" rows={active} upd={upd} del={del} />

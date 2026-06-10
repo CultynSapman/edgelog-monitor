@@ -383,7 +383,7 @@ export const getProviderQuota = () =>
 
 // ── Price Alerts ──────────────────────────────────────────────────────────────
 export interface AlertStage {
-  target_type: 'price' | 'indicator' | 'gap'
+  target_type: 'price' | 'indicator' | 'gap' | 'gapmove'
   operator: string
   threshold: number | null
   indicator: string | null
@@ -394,25 +394,29 @@ export interface AlertStage {
   gap_kind?: 'support' | 'resistance' | null
   gap_top?: number | null
   gap_bottom?: number | null
+  direction?: 'up' | 'down' | null   // gapmove
+  gap_pct?: number | null            // gapmove min %
+  group?: number | null              // OR alerts: same group = ANDed branch
   label: string
 }
 
 export interface PriceAlert {
   id: string
   symbol: string
-  operator: 'above' | 'below' | 'touch' | 'enter'
+  operator: 'above' | 'below' | 'touch' | 'enter' | ''
   threshold: number | null
-  target_type: 'price' | 'indicator' | 'compound' | 'gap'
+  target_type: 'price' | 'indicator' | 'compound' | 'gap' | 'gapmove'
   indicator: 'ema' | 'sma' | 'vwap' | null
   indicator_period: number | null
   indicator_timeframe: 'daily' | 'intraday' | null
   band_pct: number | null
   last_level: number | null
-  gap_kind?: 'support' | 'resistance' | null
+  // gapmove singles overload gap_kind with the direction ('up' | 'down')
+  gap_kind?: 'support' | 'resistance' | 'up' | 'down' | null
   gap_top?: number | null
   gap_bottom?: number | null
   label: string
-  combine: 'sequence' | 'and' | null
+  combine: 'sequence' | 'and' | 'or' | null
   stages: AlertStage[] | null
   current_stage: number
   expires_at: string | null
@@ -426,9 +430,22 @@ export interface PriceAlert {
   created_at: string | null
 }
 
+export interface AlertCondition {
+  target: 'price' | 'indicator' | 'gap' | 'gapmove'
+  operator?: string
+  threshold?: number
+  indicator?: string
+  period?: number
+  timeframe?: string
+  gap_kind?: 'support' | 'resistance'
+  direction?: 'up' | 'down'      // gapmove: open vs prior close
+  gap_pct?: number               // gapmove: min gap % (0/omitted = any)
+  group?: number                 // OR alerts: same group = ANDed branch
+}
+
 export interface AlertCreatePayload {
   symbol: string
-  target?: 'price' | 'indicator' | 'gap'
+  target?: 'price' | 'indicator' | 'gap' | 'gapmove'
   operator?: string
   threshold?: number
   indicator?: string
@@ -436,7 +453,12 @@ export interface AlertCreatePayload {
   timeframe?: string
   band_pct?: number
   gap_kind?: 'support' | 'resistance'
+  direction?: 'up' | 'down'
+  gap_pct?: number
   reason?: string
+  // Compound (manual multi-step). When set, `stages` is used and the single fields ignored.
+  type?: 'sequence' | 'and' | 'or'
+  stages?: AlertCondition[]
 }
 
 export const getAlerts = (): Promise<PriceAlert[]> =>

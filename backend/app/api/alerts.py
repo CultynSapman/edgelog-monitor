@@ -5,19 +5,19 @@ evaluator (services/alert_evaluator.py) checks them against live quotes and push
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from datetime import date as date_cls
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import require_token
-from app.core.database import get_db
-from app.core.ollama import ollama_chat
+from app.core.database import AsyncSessionLocal, get_db
 from app.models.price_alert import PriceAlert
 from app.models.watchlist import WatchlistItem
 from app.services import gaps, indicators, monitor, notifier, provider_router
@@ -37,90 +37,14 @@ async def _relay_or_local(method: str, path: str, db: AsyncSession, *, json=None
         return _LOCAL
     return await monitor.relay(method, path, cfg, json=json, params=params)
 
-_OPERATORS = {"above", "below", "touch"}
-_PRICE_OPERATORS = {"above", "below"}
-_INDICATORS = {"ema", "sma", "vwap"}
-_TIMEFRAMES = {"daily", "intraday"}
-
-_SYSTEM_PROMPT = (
-    "You convert a trader's watchlist notes into alert rules.\n"
-    "Return ONLY JSON: {\"alerts\": [ ... ]} — no markdown, no prose.\n"
-    "\n"
-    "An alert is ONE of these shapes:\n"
-    '  PRICE:     {"symbol":"AAPL","target":"price","operator":"above"|"below","threshold":320.0,"reason":"..."}\n'
-    '  INDICATOR: {"symbol":"AAPL","target":"indicator","indicator":"ema"|"sma"|"vwap","period":20,"timeframe":"daily"|"intraday","operator":"touch"|"above"|"below","reason":"..."}\n'
-    '  GAP:       {"symbol":"AAPL","target":"gap","gap_kind":"support"|"resistance","reason":"..."}\n'
-    '  SEQUENCE:  {"symbol":"AAPL","type":"sequence","stages":[<cond>,<cond>],"reason":"..."}\n'
-    '  AND:       {"symbol":"AAPL","type":"and","stages":[<cond>,<cond>],"reason":"..."}\n'
-    "  (each <cond> is a PRICE, INDICATOR, or GAP object WITHOUT the symbol/reason keys.)\n"
-    "\n"
-    "CRITICAL — multi-step notes:\n"
-    "If ONE note describes steps connected by \"then / after / once / and then / followed by\", output ONE alert\n"
-    "with type \"sequence\" containing the steps IN ORDER. NEVER split a multi-step note into separate alerts.\n"
-    "If a note joins conditions with \"and / while\" (both true at once), use type \"and\".\n"
-    "\n"
-    "Field rules:\n"
-    "- indicator: \"ema\" for EMA; \"sma\" for SMA/MA/moving average; \"vwap\" for VWAP.\n"
-    "- period: the number in the note (\"20 ema\" → 20). EMA/SMA REQUIRE a period; if none, omit that condition. VWAP needs no period.\n"
-    "- timeframe: \"daily\" unless the note says intraday; VWAP is always intraday.\n"
-    "- operator: \"touch\" for reaches/tests/pulls back to; \"above\" for reclaims/breaks above/breakout; \"below\" for loses/breaks below.\n"
-    "- IMPORTANT: \"touch\" ALWAYS uses target \"indicator\" with an indicator + period (you touch a moving level like an EMA/SMA/VWAP — NEVER target \"price\"). \"touches the 20 EMA\" → indicator \"ema\", period 20.\n"
-    "- gap: a Drendel gap zone. \"support gap / drops into a gap / fills into support\" → target \"gap\", gap_kind \"support\". \"resistance gap / rejected at the gap\" → target \"gap\", gap_kind \"resistance\". A gap condition has NO operator/threshold/indicator.\n"
-    "- price: use an explicit number from the note (current price is given as context).\n"
-    "- Omit a ticker with no actionable level. Numbers must be positive.\n"
-    "\n"
-    "Examples (note → JSON):\n"
-    "INTC | note: buy if it touches the 20 EMA →\n"
-    '  {"symbol":"INTC","target":"indicator","indicator":"ema","period":20,"timeframe":"daily","operator":"touch","reason":"buy"}\n'
-    "INTC | note: buy if it touches the 20 EMA then reclaims VWAP →\n"
-    '  {"symbol":"INTC","type":"sequence","stages":['
-    '{"target":"indicator","indicator":"ema","period":20,"timeframe":"daily","operator":"touch"},'
-    '{"target":"indicator","indicator":"vwap","operator":"above"}],"reason":"buy: touch 20 EMA then reclaim VWAP"}\n'
-    "AAPL | note: watching for a break above 320 →\n"
-    '  {"symbol":"AAPL","target":"price","operator":"above","threshold":320,"reason":"breakout"}\n'
-    "NVDA | note: support at 280, alert if it loses it →\n"
-    '  {"symbol":"NVDA","target":"price","operator":"below","threshold":280,"reason":"support break"}\n'
-    "TSLA | note: near the 50 day and back above vwap →\n"
-    '  {"symbol":"TSLA","type":"and","stages":['
-    '{"target":"indicator","indicator":"sma","period":50,"timeframe":"daily","operator":"touch"},'
-    '{"target":"indicator","indicator":"vwap","operator":"above"}],"reason":"near 50 SMA and above VWAP"}\n'
-    "AAPL | note: buy if it drops into a support gap, tests the 20 EMA then reclaims VWAP →\n"
-    '  {"symbol":"AAPL","type":"sequence","stages":['
-    '{"target":"gap","gap_kind":"support"},'
-    '{"target":"indicator","indicator":"ema","period":20,"timeframe":"daily","operator":"touch"},'
-    '{"target":"indicator","indicator":"vwap","operator":"above"}],"reason":"buy: into support gap, test 20 EMA, reclaim VWAP"}'
+# Rule validation/labeling lives in services/alert_rules.py (shared with the
+# alert_gen pipeline); aliased here to keep this module's call sites unchanged.
+from app.services.alert_rules import (                      # noqa: E402
+    OPERATORS as _OPERATORS,
+    alert_label as _label,
+    apply_sequence_backstop as _apply_sequence_backstop,
+    build_alert as _build_alert,
 )
-
-
-def _cond_label(c: dict) -> str:
-    """Human label for one condition, including its operator (for stage chips)."""
-    op = c.get("operator", "")
-    if c.get("target_type") == "gap":
-        return f"{c.get('gap_kind') or ''} gap".strip()   # no operator prefix ("enter" is implicit)
-    if c.get("target_type") == "indicator":
-        if c.get("indicator") == "vwap":
-            base = "VWAP"
-        else:
-            base = f"{c.get('period') or ''} {(c.get('indicator') or '').upper()} ({c.get('timeframe') or 'daily'})".strip()
-    else:
-        thr = c.get("threshold")
-        base = f"${thr:.2f}" if thr is not None else "—"
-    return f"{op} {base}".strip()
-
-
-def _label(a: PriceAlert) -> str:
-    if a.combine:
-        sep = " → " if a.combine == "sequence" else "  &  "
-        return sep.join((s.get("label") or "") for s in (a.stages or []))
-    # single condition — no operator prefix (operator is its own column in the UI)
-    if a.target_type == "gap":
-        return f"{a.gap_kind or ''} gap".strip()
-    if a.target_type == "indicator":
-        if a.indicator == "vwap":
-            return "VWAP"
-        tf = a.indicator_timeframe or "daily"
-        return f"{a.indicator_period or ''} {(a.indicator or '').upper()} ({tf})".strip()
-    return f"${a.threshold:.2f}" if a.threshold is not None else "—"
 
 
 def _alert_out(a: PriceAlert) -> dict:
@@ -154,163 +78,6 @@ def _alert_out(a: PriceAlert) -> dict:
     }
 
 
-def _build_condition(r: dict) -> dict | None:
-    """Validate a single condition spec → canonical condition dict, or None if invalid.
-
-    Tolerant of the small model's common malformations: a nested `indicator` object,
-    `type` used in place of `target`, and "touch" mis-tagged as a price target.
-    """
-    r = dict(r)
-    # Flatten a nested indicator object, e.g. {"indicator": {"name":"ema","period":20}}.
-    if isinstance(r.get("indicator"), dict):
-        n = r["indicator"]
-        r["period"] = r.get("period") if r.get("period") is not None else n.get("period")
-        r["timeframe"] = r.get("timeframe") or n.get("timeframe")
-        r["indicator"] = n.get("indicator") or n.get("type") or n.get("name")
-
-    op = str(r.get("operator", "")).lower()
-    ind = str(r.get("indicator") or "").lower()
-    explicit = str(r.get("target") or r.get("target_type") or "").lower()
-    type_hint = str(r.get("type") or "").lower()
-    gap_kind = str(r.get("gap_kind") or r.get("kind") or "").lower()
-
-    # ── Gap-zone condition ──
-    if explicit == "gap" or type_hint == "gap" or gap_kind in ("support", "resistance"):
-        if gap_kind not in ("support", "resistance"):
-            return None   # a gap with no usable kind is not actionable
-        cond = {"target_type": "gap", "operator": "enter", "threshold": None,
-                "indicator": None, "period": None, "timeframe": None, "band_pct": None,
-                "gap_kind": gap_kind, "last_level": None}
-        cond["label"] = _cond_label(cond)
-        return cond
-
-    # "touch" only makes sense against a moving level → always an indicator.
-    is_indicator = (ind in _INDICATORS or explicit == "indicator"
-                    or type_hint == "indicator" or op == "touch")
-
-    if is_indicator:
-        if ind not in _INDICATORS and r.get("period"):
-            ind = "ema"   # recover "touch the 20" with a period but no name → EMA
-        if ind not in _INDICATORS:
-            return None
-        if ind == "vwap":
-            period, tf = None, "intraday"
-        else:
-            try:
-                period = int(r.get("period") if r.get("period") is not None else r.get("indicator_period"))
-            except (TypeError, ValueError):
-                return None
-            if period <= 0:
-                return None
-            tf = str(r.get("timeframe") or r.get("indicator_timeframe") or "daily").lower()
-            if tf not in _TIMEFRAMES:
-                tf = "daily"
-        if op not in _OPERATORS:
-            op = "touch"
-        try:
-            band = float(r.get("band_pct") or 0.1)
-        except (TypeError, ValueError):
-            band = 0.1
-        cond = {"target_type": "indicator", "operator": op, "threshold": None,
-                "indicator": ind, "period": period, "timeframe": tf, "band_pct": band,
-                "last_level": None}
-    else:
-        if op not in _PRICE_OPERATORS:
-            return None
-        try:
-            threshold = float(r.get("threshold"))
-        except (TypeError, ValueError):
-            return None
-        if threshold <= 0:
-            return None
-        cond = {"target_type": "price", "operator": op, "threshold": threshold,
-                "indicator": None, "period": None, "timeframe": None, "band_pct": None,
-                "last_level": None}
-    cond["label"] = _cond_label(cond)
-    return cond
-
-
-def _build_alert(r: dict, *, source: str, watchlist_id=None) -> PriceAlert | None:
-    """Validate an alert spec (LLM rule or manual body) → PriceAlert, or None if invalid."""
-    sym = str(r.get("symbol", "")).upper().strip()
-    if not sym:
-        return None
-    reason = (str(r.get("reason", "")) or None)
-    typ = str(r.get("type") or "").lower()
-
-    # ── Compound: sequence / and ──
-    if typ in ("sequence", "and"):
-        raw = r.get("stages")
-        if not isinstance(raw, list):
-            return None
-        stages = [c for s in raw if isinstance(s, dict) for c in [_build_condition(s)] if c is not None]
-        if not stages:
-            return None
-        if len(stages) >= 2:
-            return PriceAlert(
-                symbol=sym, operator="", threshold=None, target_type="compound",
-                combine=typ, stages=stages, current_stage=0, awaiting_cross=False,
-                notify_steps=bool(r.get("notify_steps", True)),
-                reason=reason, source=source, watchlist_id=watchlist_id, active=True,
-            )
-        c = stages[0]   # only one valid stage → degrade to a single alert
-        return _single_from_cond(sym, c, reason, source, watchlist_id)
-
-    # ── Single condition ──
-    c = _build_condition(r)
-    if c is None:
-        return None
-    return _single_from_cond(sym, c, reason, source, watchlist_id)
-
-
-def _single_from_cond(sym: str, c: dict, reason, source: str, watchlist_id) -> PriceAlert:
-    return PriceAlert(
-        symbol=sym, operator=c["operator"], threshold=c["threshold"], target_type=c["target_type"],
-        indicator=c["indicator"], indicator_period=c["period"], indicator_timeframe=c["timeframe"],
-        band_pct=c["band_pct"], gap_kind=c.get("gap_kind"),
-        reason=reason, source=source, watchlist_id=watchlist_id, active=True,
-    )
-
-
-# ── Deterministic sequence backstop ───────────────────────────────────────────
-# Small local models sometimes flatten a multi-step note into separate single alerts.
-# When a note clearly signals a sequence and the model returned ≥2 single conditions for
-# that symbol, merge them into one sequence (in returned order) so it behaves correctly
-# regardless of the model.
-_SEQ_KEYWORDS = ("then", " after ", "once ", "followed by", "and then")
-
-
-def _has_seq_keyword(note: str) -> bool:
-    n = f" {(note or '').lower()} "
-    return any(k in n for k in _SEQ_KEYWORDS)
-
-
-def _apply_sequence_backstop(rules: list, notes_by_symbol: dict[str, str]) -> list:
-    groups: dict[str, list] = {}
-    for r in rules:
-        if isinstance(r, dict):
-            groups.setdefault(str(r.get("symbol", "")).upper(), []).append(r)
-    out: list = []
-    for sym, grp in groups.items():
-        has_compound = any(str(g.get("type", "")).lower() in ("sequence", "and") for g in grp)
-        if (not has_compound) and _has_seq_keyword(notes_by_symbol.get(sym, "")):
-            stages, reason = [], None
-            for g in grp:
-                if str(g.get("type", "")).lower() in ("sequence", "and"):
-                    continue
-                if _build_condition(g) is not None:            # only merge valid conditions
-                    stages.append({k: v for k, v in g.items() if k not in ("symbol", "reason", "type")})
-                    reason = reason or g.get("reason")
-            if len(stages) >= 2:
-                out.append({
-                    "symbol": sym, "type": "sequence", "stages": stages,
-                    "reason": reason or (notes_by_symbol.get(sym, "")[:80] or None),
-                })
-                continue
-        out.extend(grp)
-    return out
-
-
 # ── Schemas ───────────────────────────────────────────────────────────────────
 class GenerateRequest(BaseModel):
     watchlist_id: str | None = None
@@ -319,7 +86,7 @@ class GenerateRequest(BaseModel):
 
 class AlertCreate(BaseModel):
     symbol: str
-    target: str = "price"            # "price" | "indicator" | "gap"
+    target: str = "price"            # "price" | "indicator" | "gap" | "gapmove"
     operator: str | None = None
     threshold: float | None = None
     indicator: str | None = None     # ema | sma | vwap
@@ -327,7 +94,13 @@ class AlertCreate(BaseModel):
     timeframe: str | None = None     # daily | intraday
     band_pct: float | None = None
     gap_kind: str | None = None      # support | resistance (when target="gap")
+    direction: str | None = None     # up | down (when target="gapmove")
+    gap_pct: float | None = None     # min open-gap % (when target="gapmove"; 0/None = any)
     reason: str | None = None
+    # Compound (manual multi-step) — when set, `target`/single fields are ignored and
+    # `stages` (each a condition dict with a `target`) is used. `_build_alert` handles it.
+    type: str | None = None          # "sequence" | "and" | "or"
+    stages: list[dict] | None = None
 
 
 class AlertUpdate(BaseModel):
@@ -394,9 +167,8 @@ async def _quote_price(symbol: str, db: AsyncSession) -> float | None:
         return None
 
 
-@router.post("/generate")
-async def generate_alerts(req: GenerateRequest, db: AsyncSession = Depends(get_db)):
-    # 1. Resolve the source list's items (with notes)
+async def _resolve_noted_items(req: GenerateRequest, db: AsyncSession):
+    """Resolve the source list → (items-with-notes, watchlist UUID or None)."""
     if req.date:
         try:
             d = date_cls.fromisoformat(req.date)
@@ -416,44 +188,15 @@ async def generate_alerts(req: GenerateRequest, db: AsyncSession = Depends(get_d
         raise HTTPException(status_code=400, detail="Provide watchlist_id or date")
 
     items = (await db.execute(q)).scalars().all()
-    noted = [i for i in items if (i.notes or "").strip()]
-    if not noted:
-        return {"created": [], "count": 0, "message": "No watchlist notes to analyze."}
+    return [i for i in items if (i.notes or "").strip()], source_wl
 
-    # 2. Build context lines (symbol | current price | note)
-    lines = []
-    for it in noted:
-        price = await _quote_price(it.symbol.upper(), db)
-        price_str = f"{price}" if price is not None else "unknown"
-        lines.append(f"{it.symbol.upper()} | current={price_str} | note: {it.notes.strip()}")
-    user_payload = "\n".join(lines)
 
-    # 3. LLM → structured rules
-    raw = await ollama_chat(system=_SYSTEM_PROMPT, user=user_payload, json_mode=True)
-    raw = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise HTTPException(status_code=502, detail=f"LLM returned invalid JSON: {exc}. Raw: {raw[:200]}")
-
-    rules = parsed.get("alerts") if isinstance(parsed, dict) else parsed
-    if not isinstance(rules, list):
-        raise HTTPException(status_code=502, detail="LLM did not return an alerts array")
-
-    # 3b. Backstop: merge flattened multi-step notes into sequences.
-    notes_by_symbol = {it.symbol.upper(): (it.notes or "") for it in noted}
-    rules = _apply_sequence_backstop(rules, notes_by_symbol)
-
-    valid_symbols = {i.symbol.upper() for i in noted}
-    rules = [r for r in rules if isinstance(r, dict)
-             and str(r.get("symbol", "")).upper() in valid_symbols]
-
-    # 4a. Push to the self-hosted monitor (canonical) instead of persisting locally, when enabled.
+async def _create_or_relay(rules: list[dict], source_wl, db: AsyncSession):
+    """Existing create-or-relay path, unchanged wire contract (monitor /ingest)."""
     cfg = await monitor.get_config(db)
     if cfg["enabled"]:
         return await monitor.relay("POST", "/api/alerts/ingest", cfg, json={"rules": rules})
 
-    # 4b. Otherwise validate + persist locally (auto-active).
     created = []
     for r in rules:
         alert = _build_alert(r, source="llm", watchlist_id=source_wl)
@@ -464,8 +207,138 @@ async def generate_alerts(req: GenerateRequest, db: AsyncSession = Depends(get_d
         await db.flush()
         await db.refresh(alert)
         created.append(_alert_out(alert))
-
     return {"created": created, "count": len(created)}
+
+
+@router.post("/generate")
+async def generate_alerts(req: GenerateRequest, db: AsyncSession = Depends(get_db)):
+    """No-preview compatibility path: per-symbol grounded pipeline (one LLM call
+    per noted item — slower than the old batch call, far more accurate),
+    auto-accepting every valid proposal including ones with warnings."""
+    from app.services.alert_gen import load_injection_context, propose_for_item
+
+    noted, source_wl = await _resolve_noted_items(req, db)
+    if not noted:
+        return {"created": [], "count": 0, "message": "No watchlist notes to analyze."}
+
+    inject = await load_injection_context(db)
+    rules: list[dict] = []
+    for item in noted:
+        result = await propose_for_item(item, db, inject=inject)
+        if result.error:
+            logger.warning("alert generate: %s failed: %s", result.symbol, result.error)
+            continue
+        rules.extend(p.rule for p in result.proposals if not p.skipped)
+
+    return await _create_or_relay(rules, source_wl, db)
+
+
+def _sse(data: dict) -> str:
+    return f"data: {json.dumps(data)}\n\n"
+
+
+@router.post("/generate/preview")
+async def generate_alerts_preview(req: GenerateRequest, request: Request,
+                                  db: AsyncSession = Depends(get_db)):
+    """SSE: stream per-symbol alert proposals (with labels, warnings and skips)
+    WITHOUT creating anything. The UI reviews/edits and then POSTs the kept
+    rules to /generate/confirm."""
+    from fastapi.responses import StreamingResponse
+    from app.services.alert_gen import load_injection_context, propose_for_item
+
+    noted, source_wl = await _resolve_noted_items(req, db)
+    queue: asyncio.Queue = asyncio.Queue()
+
+    async def _worker() -> None:
+        try:
+            total = len(noted)
+            await queue.put({"stage": "start", "total": total,
+                             "watchlist_id": str(source_wl) if source_wl else None,
+                             **({"message": "No watchlist notes to analyze."} if not total else {})})
+            # Own session — the streaming response outlives this request's dependency scope.
+            async with AsyncSessionLocal() as wdb:
+                inject = await load_injection_context(wdb)
+                for i, item in enumerate(noted):
+                    result = await propose_for_item(item, wdb, inject=inject)
+                    await queue.put({"stage": "symbol", "index": i, "total": total,
+                                     "progress": int(100 * (i + 1) / max(total, 1)),
+                                     **result.out()})
+            await queue.put({"stage": "done", "progress": 100})
+        except asyncio.CancelledError:
+            pass   # client disconnected — exit cleanly
+        except Exception as exc:  # noqa: BLE001
+            await queue.put({"stage": "error", "message": str(exc)})
+        finally:
+            await queue.put(None)   # sentinel
+
+    task = asyncio.create_task(_worker())
+
+    async def generate():
+        # One persistent get-task so no orphaned waiters steal queue items
+        # (same pattern as research.ai_scan).
+        get_task: asyncio.Task = asyncio.ensure_future(queue.get())
+        try:
+            while True:
+                if await request.is_disconnected():
+                    get_task.cancel()
+                    task.cancel()
+                    return
+                done, _ = await asyncio.wait({get_task}, timeout=1.0)
+                if not done:
+                    continue
+                item = get_task.result()
+                if item is None:
+                    return
+                yield _sse(item)
+                get_task = asyncio.ensure_future(queue.get())
+        finally:
+            get_task.cancel()
+            if not task.done():
+                task.cancel()
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+class ConfirmRequest(BaseModel):
+    rules: list[dict] = []
+    watchlist_id: str | None = None
+    # Few-shot memory: per-symbol {note, rules} pairs the user approved (possibly edited)
+    examples: list[dict] | None = None
+
+
+@router.post("/generate/confirm")
+async def confirm_generated_alerts(body: ConfirmRequest, db: AsyncSession = Depends(get_db)):
+    """Create (or relay to the monitor) the rules kept in the preview UI.
+    Same wire contract as /ingest — the monitor repo needs no changes."""
+    source_wl = None
+    if body.watchlist_id:
+        try:
+            source_wl = UUID(body.watchlist_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid watchlist_id")
+
+    bad = [i for i, r in enumerate(body.rules)
+           if not isinstance(r, dict) or _build_alert(r, source="llm") is None]
+    if bad:
+        raise HTTPException(status_code=400, detail=f"Invalid rules at indexes {bad}")
+
+    await _store_examples(body.examples, db)
+    return await _create_or_relay(body.rules, source_wl, db)
+
+
+async def _store_examples(examples: list[dict] | None, db: AsyncSession) -> None:
+    """Few-shot memory write path (Phase 4) — populated on confirm."""
+    if not examples:
+        return
+    try:
+        from app.services.alert_gen import store_examples
+        await store_examples(examples, db)
+    except Exception as exc:  # noqa: BLE001 — memory is best-effort, never blocks creation
+        logger.warning("alert examples store failed: %s", exc)
 
 
 # ── Ingest (monitor server receives pushed alert rules from the computer) ───────
