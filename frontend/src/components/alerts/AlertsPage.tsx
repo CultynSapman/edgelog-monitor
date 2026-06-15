@@ -250,9 +250,23 @@ export default function AlertsPage() {
 
   function createCompound() {
     if (!sym.trim() || steps.length < 2) return
-    const stages: AlertCondition[] = steps.map(({ label: _l, ...c }) => c)
+    // OR: stamp each step's branch (default = its own); other combines have no branches.
+    const stages: AlertCondition[] = steps.map(({ label: _l, group, ...c }, i) =>
+      combine === 'or' ? { ...c, group: group ?? i + 1 } : c)
     create.mutate({ symbol: sym.trim().toUpperCase(), type: combine, stages })
     setSym(''); setThr(''); setSteps([])
+  }
+
+  // "(gap down & below VWAP) or resistance gap" — live shape of the OR being built.
+  function orPreviewText(): string {
+    const branches = new Map<number, string[]>()
+    steps.forEach((s, i) => {
+      const g = s.group ?? i + 1
+      branches.set(g, [...(branches.get(g) ?? []), s.label])
+    })
+    return [...branches.values()]
+      .map(ls => (ls.length > 1 ? `(${ls.join(' & ')})` : ls[0]))
+      .join(' or ')
   }
 
   const active = alerts.filter(a => a.active)
@@ -334,21 +348,37 @@ export default function AlertsPage() {
           <div className={styles.combineToggle}>
             <button className={combine === 'sequence' ? styles.combineActive : styles.combineBtn} onClick={() => setCombine('sequence')}>Sequence (in order)</button>
             <button className={combine === 'and' ? styles.combineActive : styles.combineBtn} onClick={() => setCombine('and')}>AND (all at once)</button>
-            <button className={combine === 'or' ? styles.combineActive : styles.combineBtn} onClick={() => setCombine('or')} title="Fires when ANY step hits (each step is its own branch)">OR (any)</button>
+            <button className={combine === 'or' ? styles.combineActive : styles.combineBtn} onClick={() => setCombine('or')} title="Fires when ANY branch hits — give steps the same branch number to require them together">OR (any)</button>
           </div>
           <div className={styles.stepList}>
             {steps.map((s, i) => (
               <span key={i} className={styles.stepChip}>
                 {combine === 'sequence' && <span className={styles.stepIdx}>{i + 1}</span>}
+                {combine === 'or' && (
+                  <select
+                    className={styles.branchSel}
+                    title="Branch — steps sharing a branch number must all be true together; branches are ORed"
+                    value={s.group ?? i + 1}
+                    onChange={e => {
+                      const g = parseInt(e.target.value, 10)
+                      setSteps(arr => arr.map((q, j) => j === i ? { ...q, group: g } : q))
+                    }}
+                  >
+                    {steps.map((_, bi) => <option key={bi} value={bi + 1}>br {bi + 1}</option>)}
+                  </select>
+                )}
                 <span>{s.label}</span>
                 <button className={styles.stepX} onClick={() => setSteps(arr => arr.filter((_, j) => j !== i))} title="Remove step">✕</button>
                 {combine === 'sequence' && i < steps.length - 1 && <span className={styles.stepSep}>→</span>}
               </span>
             ))}
           </div>
+          {combine === 'or' && steps.length >= 2 && (
+            <div className={styles.orPreview}>fires on: {orPreviewText()}</div>
+          )}
           <div className={styles.builderActions}>
             <button className={styles.addBtn} disabled={!sym.trim() || steps.length < 2} onClick={createCompound}>
-              Create {combine === 'sequence' ? 'sequence' : 'AND'} ({steps.length} steps)
+              Create {combine === 'sequence' ? 'sequence' : combine === 'and' ? 'AND' : 'OR'} ({steps.length} steps)
             </button>
             <button className={styles.stepBtn} onClick={() => setSteps([])}>Clear</button>
             {steps.length < 2 && <span className={styles.hint}>Add at least 2 steps. Configure a condition above and press “+ Step”.</span>}

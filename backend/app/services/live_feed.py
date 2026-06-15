@@ -105,6 +105,16 @@ class LiveFeed:
         await self._finnhub.remove_client(client)
         await self._tradier.remove_client(client)
 
+    # ── in-process trade listeners (e.g. the alert evaluator) ────────────────
+    def add_listener(self, cb) -> None:
+        # both subfeeds — survives an upstream switch (only the active one emits)
+        self._finnhub.add_listener(cb)
+        self._tradier.add_listener(cb)
+
+    def remove_listener(self, cb) -> None:
+        self._finnhub.remove_listener(cb)
+        self._tradier.remove_listener(cb)
+
     # ── background warm set (managed by warm_set) ────────────────────────────
     async def hold(self, symbol: str) -> None:
         symbol = symbol.upper()

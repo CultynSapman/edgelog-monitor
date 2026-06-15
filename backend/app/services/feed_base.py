@@ -28,6 +28,15 @@ class BaseTradeFeed:
         self._task: asyncio.Task | None = None
         self._lock = asyncio.Lock()
         self._stopping = False
+        # In-process trade consumers (e.g. the alert evaluator) — called for EVERY
+        # trade, independent of browser clients. Sync + fast; must not block fan-out.
+        self._listeners: set = set()
+
+    def add_listener(self, cb) -> None:
+        self._listeners.add(cb)
+
+    def remove_listener(self, cb) -> None:
+        self._listeners.discard(cb)
 
     # ── lifecycle ────────────────────────────────────────────────────────────
     def start(self) -> None:
@@ -68,6 +77,12 @@ class BaseTradeFeed:
             recorder.record(symbol, price, volume, ts)
         except Exception:  # noqa: BLE001
             pass
+        # In-process consumers (alert evaluator) — every trade, before the client gate.
+        for cb in self._listeners:
+            try:
+                cb(symbol, price, volume, ts)
+            except Exception:  # noqa: BLE001
+                pass
         clients = self._subs.get(symbol)
         if not clients:
             return
