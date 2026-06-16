@@ -1,3 +1,4 @@
+import logging
 import os
 
 from fastapi import FastAPI
@@ -6,6 +7,9 @@ from fastapi.staticfiles import StaticFiles
 from starlette.responses import FileResponse
 from contextlib import asynccontextmanager
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
+
+logger = logging.getLogger(__name__)
 
 from app.core.config import settings
 from app.core.database import engine, Base
@@ -64,11 +68,42 @@ _SCHEMA_PATCHES = [
 ]
 
 
+# Monitor data-persistence self-check (surfaced via /health). Populated at startup
+# BEFORE the schema is created, so we can tell a fresh DB from an existing one.
+_monitor_persist: dict = {}
+
+
+def _check_persistence() -> dict:
+    """Detect whether the monitor's SQLite DB persisted across this container start.
+    A 'fresh' DB on anything but a first install means the /data volume is not mapped
+    to durable storage — the silent cause of losing alerts + API keys on every update."""
+    info: dict = {}
+    try:
+        db_path = make_url(settings.DATABASE_URL).database or ""
+        info["db_path"] = db_path
+        existed = bool(db_path) and os.path.exists(db_path) and os.path.getsize(db_path) > 0
+        info["db_existed"] = existed
+        data_dir = os.path.dirname(db_path) or "/"
+        info["data_mounted"] = os.path.ismount(data_dir)
+        if not existed:
+            logger.warning(
+                "MONITOR DATA WARNING: '%s' did not exist at startup — running on an EMPTY "
+                "database. If this is not a first install, your '%s' volume is NOT persisting "
+                "across updates. Map the container path '%s' to a host folder "
+                "(e.g. /mnt/user/appdata/edgelog-monitor) so alerts and API keys survive a rebuild.",
+                db_path, data_dir, data_dir,
+            )
+    except Exception as exc:  # noqa: BLE001
+        info["error"] = str(exc)
+    return info
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if IS_MONITOR:
         # Slim monitor: only the alerts + api_keys tables; a fresh SQLite file already has the
         # full schema from the models, so the Postgres-only ALTER patches are skipped there.
+        _monitor_persist.update(_check_persistence())   # before create_all — detects a fresh DB
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all,
                                 tables=[PriceAlert.__table__, ApiKeyConfig.__table__])
@@ -138,7 +173,12 @@ else:
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "version": "1.0.0", "role": settings.EDGELOG_ROLE}
+    out = {"status": "ok", "version": "1.0.0", "role": settings.EDGELOG_ROLE}
+    if IS_MONITOR:
+        # Lets the main app / a quick curl see if the DB persisted (db_existed=false
+        # right after an update ⇒ the /data volume isn't mapped to durable storage).
+        out["persistence"] = _monitor_persist
+    return out
 
 
 # Monitor image serves its own bundled web UI (SPA). Registered LAST so /api/* + /health win.
